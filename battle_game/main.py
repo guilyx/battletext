@@ -269,7 +269,7 @@ def enemy_turn(player_currenthp, enemy_currenthp, player_currentmp,
 printspaces()
 print(ColorsBook.FAIL + ColorsBook.BOLD + "AN ENEMY ATTACKS!" + ColorsBook.ENDC)
 
-input("Press Enter to continue...")
+ask("Press Enter to continue...")
 player1.printstats()
 printspaces()
 enemy.printstats()
