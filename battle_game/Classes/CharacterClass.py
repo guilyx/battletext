@@ -1,4 +1,18 @@
 import random
+import sys
+
+
+def ask(prompt):
+    """input() that exits cleanly when there is no interactive stdin.
+
+    Editor build runners (Atom's, for example) don't attach a terminal, so
+    input() raises EOFError straight away.
+    """
+    try:
+        return input(prompt)
+    except EOFError:
+        sys.exit("\nNo input available: run the game from a terminal "
+                 "(python3 main.py), not an editor's build runner.")
 
 
 class ColorsBook:
@@ -97,7 +111,7 @@ class Character:
 
         print("========================")
 
-        choice = int(input("Choose your action | "))
+        choice = int(ask("Choose your action | "))
         print("You chose : ", choice)
         return(choice)
 
@@ -112,7 +126,7 @@ class Character:
                   "type : ", str(spell["type"]) + " ) ")
             index += 1
         print("========================")
-        choice = input("Choose your spell | ")
+        choice = ask("Choose your spell | ")
         return(int(choice))
 
     def choose_item(self):
@@ -125,7 +139,7 @@ class Character:
                   item["item"].description, " (*", item["quantity"], ")")
             index += 1
         print("========================")
-        choice = input("Choose your item | ")
+        choice = ask("Choose your item | ")
         return(int(choice))
 
 
