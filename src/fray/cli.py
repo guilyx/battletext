@@ -112,7 +112,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("--no-tui needs --party (or --auto)")
         enemies = parse_team(args.enemies, size, picker)
         setup = Setup(party, enemies, Difficulty(args.difficulty), seed)
-        return play_plain(setup, auto=args.auto)
+        play_plain(setup, auto=args.auto)
+        return 0  # a finished game is a success, whoever won
     if not sys.stdout.isatty():
         raise SystemExit("The TUI needs a terminal. Use --no-tui for pipes and scripts.")
     from .tui.app import FrayApp  # imported late: plain mode never loads Textual

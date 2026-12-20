@@ -25,8 +25,8 @@ def test_eof_exits_cleanly() -> None:
 
 
 def test_main_auto_runs(capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["--no-tui", "--auto", "--seed", "3", "--mode", "skirmish", "--difficulty", "hard"])
-    assert code in (0, 1, 2)
+    code = main(["--no-tui", "--auto", "--seed", "1", "--mode", "skirmish", "--difficulty", "hard"])
+    assert code == 0  # even when the AI's side loses
     assert "seed 3" in capsys.readouterr().out
 
 
