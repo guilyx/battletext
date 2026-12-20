@@ -1,0 +1,216 @@
+/* Ink & Iris. Colours come from the theme in theme.py; $primary is the periwinkle accent. */
+
+Screen {
+    background: $background;
+}
+
+Header {
+    background: $surface;
+    color: $foreground;
+}
+
+/* ---------------------------------------------------------------- title */
+
+TitleScreen {
+    align: center middle;
+}
+
+#title-box {
+    width: auto;
+    height: auto;
+    align: center middle;
+}
+
+#title-box > Static {
+    width: auto;
+    content-align: center middle;
+    margin: 0 0 1 0;
+}
+
+#mark {
+    margin: 0 0 1 13;
+}
+
+#tagline, #press {
+    width: 100%;
+    text-align: center;
+}
+
+/* ---------------------------------------------------------------- setup */
+
+#setup {
+    height: auto;
+    align: center middle;
+    margin: 4 0 1 0;
+}
+
+.setup-col {
+    width: 40;
+    height: auto;
+    margin: 0 2;
+}
+
+.setup-label {
+    color: $primary;
+    text-style: bold;
+    margin: 0 0 1 1;
+}
+
+#setup OptionList {
+    height: auto;
+    border: round $panel;
+    background: $surface;
+}
+
+#setup OptionList:focus {
+    border: round $primary;
+}
+
+#hint {
+    color: $text-muted;
+    text-align: center;
+    width: 100%;
+    margin: 1 0;
+}
+
+/* ---------------------------------------------------------------- class pick */
+
+#pick-title {
+    margin: 1 2;
+}
+
+#cards {
+    height: 1fr;
+    padding: 0 1;
+}
+
+.classcard {
+    width: 1fr;
+    height: 100%;
+    border: round $panel;
+    background: $surface;
+    padding: 0 1;
+    margin: 0 0;
+    border-title-color: $foreground;
+    border-title-style: bold;
+}
+
+.classcard.selected {
+    border: heavy $primary;
+    border-title-color: $primary;
+    background: $primary 8%;
+}
+
+/* ---------------------------------------------------------------- battle */
+
+#strip {
+    height: 1;
+    margin: 1 1 0 1;
+}
+
+#arena {
+    height: 1fr;
+    margin: 1 0 0 0;
+}
+
+#party, #foes {
+    width: 36;
+    height: 1fr;
+}
+
+.unit {
+    height: 5;
+    border: round $panel;
+    background: $surface;
+    padding: 0 1;
+    margin: 0 1 1 1;
+    border-title-style: bold;
+    border-subtitle-color: $text-muted;
+}
+
+.unit.ally {
+    border-title-color: $primary;
+}
+
+.unit.foe {
+    border-title-color: #f0a3b0;
+}
+
+.unit.current {
+    border: heavy $primary;
+}
+
+.unit.foe.current {
+    border: heavy #f0a3b0;
+}
+
+.unit.targeted {
+    border: double $warning;
+}
+
+.unit.down {
+    opacity: 60%;
+}
+
+#log {
+    width: 1fr;
+    height: 1fr;
+    border: round $panel;
+    background: $surface;
+    padding: 0 1;
+    border-title-color: $text-muted;
+    scrollbar-size-vertical: 1;
+    scrollbar-background: $surface;
+    scrollbar-color: $panel;
+}
+
+#command {
+    height: 11;
+}
+
+#menu {
+    width: 46;
+    height: 100%;
+    border: round $panel;
+    background: $surface;
+    margin: 0 1;
+    border-title-color: $primary;
+    border-title-style: bold;
+}
+
+#menu:focus {
+    border: round $primary;
+}
+
+#info {
+    width: 1fr;
+    height: 100%;
+    border: round $panel;
+    background: $surface;
+    padding: 0 1;
+    margin: 0 1 0 0;
+    border-title-color: $text-muted;
+}
+
+/* ---------------------------------------------------------------- summary */
+
+SummaryScreen {
+    align: center middle;
+}
+
+#summary-box {
+    width: auto;
+    height: auto;
+    border: round $primary;
+    background: $surface;
+    padding: 1 4;
+}
+
+#summary-box > Static {
+    width: auto;
+    margin: 0 0 1 0;
+}
+
+#headline {
+    text-style: bold;
+}
