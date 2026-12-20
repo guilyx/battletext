@@ -1,140 +1,177 @@
-# Learning notes: battletext
+# Learning notes: Fray (ex-battletext)
 
-A 2019 side quest: a Final-Fantasy-style turn-based duel in the terminal, written to practise Python classes, game loops and randomness. After reading this you'll know how the turn loop works, where its state lives, and the handful of real bugs that make great interview material.
+Started in 2019 as a side quest: a Final-Fantasy-style duel in one Python file, to practise classes, a game loop and randomness. In 2026 it was rebuilt as **Fray**, so this repo now teaches two things: the bugs a first game loop tends to have (with the old code to look at), and how a small game is built properly: a pure engine, seeded dice, status effects, a search-based AI, a Textual TUI, and a balance simulator.
 
-Run it from the repo root: `python3 -m battle_game.main` (the package import in `main.py` fails if you `cd battle_game` first).
+The 2019 code lives in the history at [`3eb2e89`](https://github.com/guilyx/battletext/tree/3eb2e89d35282f7f802b6cebef34d79b79eaee96/battle_game). Links below marked **(2019)** point there.
 
 ## Concept map
 
 ```mermaid
 flowchart LR
-  A[Character class<br/>HP, MP, attack, spells] --> C[Turn loop<br/>who = 1 / 2]
-  B[Item class<br/>potion, elixer, offense] --> C
-  C --> D[player_turn<br/>menu input]
-  C --> E[enemy_turn<br/>random AI]
-  D --> F[RNG: damage ranges,<br/>5% crit]
-  E --> F
-  D --> G[printstats<br/>ANSI health bars]
-  E --> G
+  C[content.py<br/>classes, abilities, items<br/>frozen dataclasses] --> B[battle.py<br/>Battle state + rules]
+  E[effects.py<br/>stacking rules] --> B
+  R[(random.Random<br/>seeded)] --> B
+  B --> L[events.py<br/>event log]
+  B --> A[ai.py<br/>easy / greedy / expectimax]
+  A -- clone + try --> B
+  L --> T[tui/<br/>Textual screens]
+  L --> P[cli.py<br/>--no-tui]
+  B --> S[balance.py<br/>win-rate matrix]
 ```
 
-- **Character model** (HP/MP, clamped heal and damage, spell table): [`Classes/CharacterClass.py`](../battle_game/Classes/CharacterClass.py#L29-L49)
-- **Items as plain data objects**: [`Classes/Inventory.py`](../battle_game/Classes/Inventory.py)
-- **Turn loop** (random first player, alternate, stop at 0 HP): [`main.py`](../battle_game/main.py#L279-L314)
-- **Player turn** (Attack / Magic / Items menu): [`main.py`](../battle_game/main.py#L92-L196)
-- **Enemy "AI"** (coin flip between attack and a random spell): [`main.py`](../battle_game/main.py#L199-L265)
-- **Randomness** (`randrange` damage spread, crit roll): [`CharacterClass.py`](../battle_game/Classes/CharacterClass.py#L54-L60), [`main.py`](../battle_game/main.py#L83-L90)
-- **Terminal UI** (ANSI colour codes, text health bars): [`ColorsBook`](../battle_game/Classes/CharacterClass.py#L18-L26), [`printstats`](../battle_game/Classes/CharacterClass.py#L146-L198)
+- **Data, not code, for content**: every class, ability and item is a frozen dataclass: [`model.py`](../src/fray/engine/model.py#L70), [`content.py`](../src/fray/engine/content.py#L39)
+- **One source of truth for state**: [`Combatant`](../src/fray/engine/battle.py#L58) holds HP, MP, effects, cooldowns; nothing else copies them
+- **Legal moves as a list**: [`legal_actions()`](../src/fray/engine/battle.py#L186) and [`act()`](../src/fray/engine/battle.py#L228)
+- **Status effects and stacking**: [`apply_effect`](../src/fray/engine/effects.py#L39), ticking in [`_start_turn`](../src/fray/engine/battle.py#L446)
+- **Turn order by speed**: [`_new_round`](../src/fray/engine/battle.py#L417)
+- **Seeded dice**: [`_strike`](../src/fray/engine/battle.py#L338) rolls dodge, crit, spread from `battle.rng`
+- **AI as search**: [`greedy`](../src/fray/engine/ai.py#L50), [`lookahead`](../src/fray/engine/ai.py#L202), [`evaluate`](../src/fray/engine/ai.py#L170)
+- **UI on top**: [`BattleScreen`](../src/fray/tui/screens.py#L189) reads the event log and renders it
+- **Balance by simulation**: [`balance.py`](../src/fray/balance.py#L18)
 
 ## Flashcards
 
-<details>
-<summary><b>Q:</b> How is the first player chosen, and how do turns alternate?</summary>
+### The old bugs (2019)
 
-**A:** `whoplays()` returns `randint(1, 2)` (both ends inclusive). The `while True` loop runs the player block if `who == 1`, sets `who = 2`, then the enemy block runs in the same iteration and sets `who = 1`. The loop `break`s as soon as either HP hits 0. See `main.py` ~L279.
+Each one has a regression test in [`tests/test_regressions.py`](../tests/test_regressions.py).
+
+<details>
+<summary><b>Q:</b> The 2019 Elixer said "fully restored your HP and MP", but the MP bar didn't move. Why?</summary>
+
+**A:** It set a loose local, `player_currentmp = player1.maxmp`, and never touched `player1.mp` ([main.py L180-L185 (2019)](https://github.com/guilyx/battletext/blob/3eb2e89d35282f7f802b6cebef34d79b79eaee96/battle_game/main.py#L180-L185)). The bar read `self.mp`, the "enough MP?" check read the local: two copies of one value drifted apart. Fray keeps MP only on the [`Combatant`](../src/fray/engine/battle.py#L58); the Ether writes `unit.mp` and the test reads it back.
 </details>
 
 <details>
-<summary><b>Q:</b> What's the real crit chance of <code>randomevent(5)</code>?</summary>
+<summary><b>Q:</b> Typing <code>5</code> at the 2019 action menu crashed with <code>TypeError: cannot unpack non-iterable NoneType</code>. Why, and what's the structural fix?</summary>
 
-**A:** Not 5%. `randint(0, 100)` has **101** outcomes and `<= 5` accepts 6 of them: 6/101 ≈ **5.94%**. Classic off-by-one from `randint` being inclusive on both ends. `random.random() < 0.05` would be exactly 5%. (`main.py` ~L87)
+**A:** `player_turn` only handled 0, 1, 2, so 5 fell off the end and returned `None`, which the loop unpacked into four variables ([main.py L92-L196, L284 (2019)](https://github.com/guilyx/battletext/blob/3eb2e89d35282f7f802b6cebef34d79b79eaee96/battle_game/main.py#L284)). Fray makes illegal moves unrepresentable at the edges: the UI only offers [`legal_actions()`](../src/fray/engine/battle.py#L186), the CLI re-asks until the number is in range ([`read_choice`](../src/fray/cli.py#L87)), and `act()` raises `IllegalActionError` on anything else.
 </details>
 
 <details>
-<summary><b>Q:</b> <code>generate_damage()</code> for attack 750: what range can it return?</summary>
+<summary><b>Q:</b> What was the real crit chance of 2019's <code>randomevent(5)</code>?</summary>
 
-**A:** `random.randrange(740, 760)` → 740 to **759**. `randrange` excludes the upper bound, so the spread is not symmetric. Spells do the same with ±10% (`get_spelldamage`, `CharacterClass.py` ~L57).
+**A:** `randint(0, 100) <= 5`: `randint` includes both ends, so 6 outcomes out of 101, about **5.94%** ([main.py L87-L90 (2019)](https://github.com/guilyx/battletext/blob/3eb2e89d35282f7f802b6cebef34d79b79eaee96/battle_game/main.py#L87-L90)). Fray uses `rng.random() < crit`, which is exactly `crit` because `random()` is uniform on [0, 1). See [`_strike`](../src/fray/engine/battle.py#L338).
 </details>
 
 <details>
-<summary><b>Q:</b> Spot the bug: the Elixer says "fully restored your HP and MP", but the MP bar doesn't move. Why?</summary>
+<summary><b>Q:</b> Why could the 2019 game never print "It's a draw"?</summary>
 
-**A:** `main.py` ~L182 sets the local `player_currentmp = player1.maxmp` but never touches `player1.mp`. The bar (`printstats`) and `consumed_mp` read `self.mp`, while the "enough MP?" check reads the local. Two copies of the same state drift apart. Fix: one source of truth, e.g. `player1.mp = player1.maxmp`. You can see it in the screenshot in the PR: HP goes to 4700/4700, MP stays 500/800.
+**A:** Two reasons. Only one HP changed per move and the loop broke right after, so both could never hit 0 together. And the draw check was an `elif` after `if enemy_currenthp == 0`, which would have matched first ([main.py L318-L327 (2019)](https://github.com/guilyx/battletext/blob/3eb2e89d35282f7f802b6cebef34d79b79eaee96/battle_game/main.py#L318-L327)). Fray computes the outcome in one place ([`_check_outcome`](../src/fray/engine/battle.py#L477)) and a draw is real: the round cap runs out. `test_draw_is_reachable` forces one.
 </details>
 
 <details>
-<summary><b>Q:</b> Why is passing <code>player_currenthp, enemy_currenthp, …</code> in and out of every turn function a design smell?</summary>
+<summary><b>Q:</b> What did the 2019 <code>nomana</code> flag do?</summary>
 
-**A:** The `Character` objects already own `hp` and `mp`. Mirroring them in four loose variables doubles the state and creates bugs like the Elixer one. Better: pass the characters, let methods mutate them, and read `player1.hp` directly.
+**A:** Nothing: it was a local set to `0` at the top of every `enemy_turn` call, so setting it to `1` was lost on return ([main.py L202, L252-L260 (2019)](https://github.com/guilyx/battletext/blob/3eb2e89d35282f7f802b6cebef34d79b79eaee96/battle_game/main.py#L252-L260)). State that must outlive a call belongs on an object. In Fray "can I afford it?" isn't remembered at all: `legal_actions()` recomputes it from `unit.mp` every turn, so the AI can't even see an unaffordable move.
+</details>
+
+### The new engine
+
+<details>
+<summary><b>Q:</b> Why does the engine never <code>print</code>, and what does it do instead?</summary>
+
+**A:** Every outcome is appended to `battle.log` as an [`Event`](../src/fray/engine/events.py#L25) (kind, text, actor, target, amount, crit). The Textual screen colours them, the plain CLI prints them, the summary screen counts them, tests assert on them. One engine, three front ends, and no test needs to capture stdout.
 </details>
 
 <details>
-<summary><b>Q:</b> What happens if you type <code>5</code> at "Choose your action"?</summary>
+<summary><b>Q:</b> Why are <code>Ability</code> and <code>ClassDef</code> frozen dataclasses but <code>Combatant</code> isn't?</summary>
 
-**A:** Crash: `TypeError: cannot unpack non-iterable NoneType object`. `player_turn` only handles 0, 1, 2; any other number falls off the end and returns `None`, which the loop tries to unpack into four variables. Typing `abc` raises `ValueError` from `int()`. Input validation is missing everywhere (`choose_action`, `choose_spell`, `choose_item`).
+**A:** Content never changes during a fight, so freezing it ([`model.py`](../src/fray/engine/model.py#L70)) makes "the Mage's Fireball" a value you can share between units, hash, and compare. What changes (HP, MP, effects, cooldowns) lives in one mutable place, the [`Combatant`](../src/fray/engine/battle.py#L58). The AI's `clone()` is a plain `deepcopy` because of that split.
 </details>
 
 <details>
-<summary><b>Q:</b> Can the game ever end in a draw?</summary>
+<summary><b>Q:</b> Poison is applied three times, then burn twice. What does the unit end up with?</summary>
 
-**A:** No. Only one character's HP changes per move and the loop checks after every move, so both can't reach 0 together. The draw branch is also unreachable for a second reason: it's an `elif` after `if enemy_currenthp == 0`, which would already have matched (`main.py` ~L326). Order your conditions most-specific first.
+**A:** One poison at 3 stacks with 3x potency, and one burn with the longer duration and the stronger potency. [`apply_effect`](../src/fray/engine/effects.py#L39): poison stacks (cap 3) and refreshes; everything else refreshes (max turns, max potency). A kind never appears twice, which a hypothesis test checks for any sequence of applications.
 </details>
 
 <details>
-<summary><b>Q:</b> What does the <code>nomana</code> flag in <code>enemy_turn</code> actually do?</summary>
+<summary><b>Q:</b> In what order do things happen at the start of a unit's turn?</summary>
 
-**A:** Nothing. It's a local set to `0` at the top of every call, so `nomana == 0` is always true and setting it to `1` is lost when the function returns. State that must survive between turns has to live outside the function (on the enemy object, for instance).
+**A:** [`_start_turn`](../src/fray/engine/battle.py#L446): fatigue (after round 15), then poison/burn/regen ticks, then mana regen, then every effect loses a turn (expired ones are removed), then cooldowns count down, and finally a stunned unit loses the turn. So a 1-turn stun costs exactly one turn, and Guard (1 turn) lasts until your next turn.
 </details>
 
 <details>
-<summary><b>Q:</b> Which spells can the enemy cast?</summary>
+<summary><b>Q:</b> Turn order sorts by speed. Why is the tie-break a seeded coin and not list order?</summary>
 
-**A:** `randint(0, 4)`: Fire, Thunder, Hurricane, Quake, Blizzard. All "Offense", so the enemy's heal branch is dead code. It also prints the name from `player1.get_spellname(...)`; that works only because every `Character` gets the same spell list in `__init__`.
+**A:** With `sorted(..., key=-speed)` alone, Python's stable sort keeps list order on ties, so in a mirror match team 1 would always act first. [`_new_round`](../src/fray/engine/battle.py#L417) adds a `rng.random()` per unit as a second key: fair, and still reproducible per seed.
 </details>
 
 <details>
-<summary><b>Q:</b> How are the health bars drawn?</summary>
+<summary><b>Q:</b> <code>_strike</code> always draws three random numbers, even when the attack misses. Why?</summary>
 
-**A:** `ticks = hp / maxhp * 25`, then a `while ticks > 0` loop appends `█` and subtracts 1, then pads with spaces to 25. Because it loops while the value is still above 0, a fractional tick rounds **up** (1 HP left still shows one block). Colours are raw ANSI escapes from `ColorsBook` (`\033[92m` green, `\033[0m` reset).
+**A:** So that the number of draws per action never depends on the outcome. Then a seed replays a whole fight, and changing one rule (say, the dodge formula) doesn't shift every later roll. The AI also gets its **own** `random.Random`, so thinking about a move never consumes the battle's dice (`test_ai_does_not_touch_the_battle_dice`).
 </details>
 
 <details>
-<summary><b>Q:</b> Which declared stats are never used?</summary>
+<summary><b>Q:</b> How much does defense reduce damage, and why that formula?</summary>
 
-**A:** `dfs` (defense) is stored but never read. `player2` (BOB) is created but never fights. `superpotion` and `ether` are built but never put in an inventory, and the enemy's items (including `megapotion`) are never used because `enemy_turn` only attacks or casts. The README's "What's next" lists defense as a todo.
+**A:** `damage × 100 / (100 + defense)` ([`_mitigation`](../src/fray/engine/battle.py#L327)), with spells counting half the defense. Unlike `damage - defense` it never goes to zero or negative, and each point of defense is worth the same amount of effective HP. Mark (×1.25) and Guard (×0.5) multiply on top; shields absorb after that.
 </details>
 
 <details>
-<summary><b>Q:</b> Why does <code>python3 main.py</code> inside <code>battle_game/</code> fail?</summary>
+<summary><b>Q:</b> The greedy AI scores every move. Why are scores divided by the target's max HP?</summary>
 
-**A:** `main.py` does `from battle_game.Classes...`. Python puts the script's own folder on `sys.path`, not its parent, so the package `battle_game` isn't findable. Run `python3 -m battle_game.main` from the repo root. Bonus: all game logic runs at import time (no `if __name__ == "__main__":`), so you can't import `main.py` in a test without starting a game.
+**A:** Units. 20 damage on a 100 HP mage matters more than 20 healing on a 140 HP warrior. Before the scores were normalised ([`_score_on`](../src/fray/engine/ai.py#L85)), the Cleric AI spent almost every turn healing, and a small heal nerf moved Mage vs Cleric from 59% to 98%. Score in "percent of a health bar", the same unit the static `evaluate()` uses.
 </details>
 
 <details>
-<summary><b>Q (interview):</b> Design a turn-based battle system. Which classes would you have?</summary>
+<summary><b>Q:</b> What does the Hard AI actually compute?</summary>
 
-**A:** A common answer: `Character` (stats, `take_damage`, `heal`), `Action` (strategy pattern: `Attack`, `Cast(spell)`, `Use(item)`, each with `execute(actor, target)`), `Controller` (human menu vs AI, same interface), and a `Battle` loop that asks the current controller for an action. Here, `player_turn` and `enemy_turn` duplicate the action logic; with `Action` objects the enemy and player would share it.
+**A:** One-ply expectimax ([`lookahead`](../src/fray/engine/ai.py#L202)): for each legal move, `clone()` the battle under 4 dice seeds, play the move, let everyone else answer with the greedy policy until it's this unit's turn again, and average [`evaluate`](../src/fray/engine/ai.py#L170). Every move faces the same 4 seeds (common random numbers), so it compares moves, not luck. Cost: moves × samples × a few greedy replies.
 </details>
 
 <details>
-<summary><b>Q (interview):</b> How do you unit-test code that uses randomness and <code>input()</code>?</summary>
+<summary><b>Q:</b> How do you know every battle ends?</summary>
 
-**A:** Inject the dependencies. Pass an `rng = random.Random(seed)` instead of calling module-level `random`, and pass an input function (or a `Controller`) instead of calling `input()`. In tests, seed the RNG or stub it, and feed scripted moves. That's how the PR's screenshot was made: a seeded run with scripted keypresses.
+**A:** Two guards: fatigue damage grows every round after 15 (healers can't stall), and a hard cap of 40 rounds ends in a draw ([`_advance`](../src/fray/engine/battle.py#L428)). [`test_properties.py`](../tests/test_properties.py) plays random legal moves for random teams and seeds and checks that it terminates, that HP and MP stay in range, and that the dead carry no effects.
 </details>
 
 <details>
-<summary><b>Q:</b> Expected damage of a basic attack with atk = 750 and the crit rule?</summary>
+<summary><b>Q:</b> In the TUI, why does the enemy move from <code>set_timer</code> and not <code>time.sleep</code>?</summary>
 
-**A:** Base mean ≈ 749.5 (740..759). Crit (p = 6/101) multiplies by `randint(2, 3)`, mean 2.5. E[dmg] ≈ 749.5 × (1 − p + 2.5p) = 749.5 × (1 + 1.5 × 0.0594) ≈ **816**. Expected-value reasoning is how you balance classes.
+**A:** Textual runs one event loop. `sleep` would freeze rendering and input; [`next_turn`](../src/fray/tui/screens.py#L245) schedules `enemy_move` instead, so the screen redraws in between. The menu reacts through messages (`OptionList.OptionSelected`, `OptionHighlighted`) handled with `@on(...)`, and keys through `BINDINGS`. Tests pass `delay=0` and drive it all with `pilot.press`.
+</details>
+
+<details>
+<summary><b>Q:</b> How was the balance tuned, and what's surprising about it?</summary>
+
+**A:** [`balance.py`](../src/fray/balance.py#L18) plays N normal-vs-normal duels per pairing, half with each side first, and prints the matrix. Numbers were tuned by coordinate descent on HP, main stat and defense, minimising the worst pairing. Surprise: duels are near-deterministic, so one stat point can flip a matchup from 30% to 70% (an extra hit to kill). Spread (±15%) and crits smooth it; structural fixes (healing cut by poison/mark, sure-hit Bash) mattered more than numbers.
+</details>
+
+<details>
+<summary><b>Q (interview):</b> Design a turn-based battle system. What are the core types?</summary>
+
+**A:** What Fray does: static content (`ClassDef`, `Ability`, `ItemDef`), mutable state (`Combatant`, `Battle`), moves as data (`Action(kind, key, target)`), one function that lists legal moves and one that applies a move and returns events. Human and AI are both "something that picks from `legal_actions()`", which is the Strategy pattern without a class hierarchy. The 2019 code had `player_turn` and `enemy_turn` duplicating the rules instead.
+</details>
+
+<details>
+<summary><b>Q (interview):</b> How do you test code that is random and interactive?</summary>
+
+**A:** Inject both. The battle takes a seed (or a stub `Random`, see `FixedDice` in [`conftest.py`](../tests/conftest.py)); the CLI takes `ask`/`say` functions; the TUI is driven by Textual's `run_test()` pilot. Then: exact tests with stubbed dice, property tests with hypothesis for invariants, statistical tests for rates, and a full game by keypresses with a fixed seed.
 </details>
 
 ## Try it yourself
 
-1. **Fix the Elixer.** Make it restore `player1.mp` so the bar refills.
-   <details><summary>Hint</summary>Set the object's field, then return/print from the object, not the local variable.</details>
-2. **Validate input.** Re-ask on anything that isn't a valid index.
-   <details><summary>Hint</summary>A helper <code>ask_index(prompt, n)</code> with a <code>while True</code> and <code>try/except ValueError</code>.</details>
-3. **Use defense.** Make `damage_taken` subtract something based on `dfs`.
-   <details><summary>Hint</summary>Keep a floor, e.g. <code>max(1, dmg - dfs)</code> or a percentage reduction <code>dmg * 100 / (100 + dfs)</code>.</details>
-4. **Make it testable.** Wrap the top-level code in `main()` and pass a seeded `random.Random`.
-   <details><summary>Hint</summary>Add <code>if __name__ == "__main__": main()</code>, then write a pytest that plays three scripted turns.</details>
-5. **Smarter enemy.** Heal when below 30% HP, otherwise pick the spell with the best damage per MP it can afford.
-   <details><summary>Hint</summary>Filter <code>self.magic</code> by <code>cost &lt;= self.mp</code>, then <code>max(..., key=lambda s: s["damage"] / s["cost"])</code>.</details>
+1. **Add a sixth class.** A Paladin (the 2019 README's wishlist) with a heal and a stun.
+   <details><summary>Hint</summary>One <code>ClassDef</code> in <code>content.py</code>, then <code>python -m fray.balance --games 400</code> and tune until no cell is under 35%.</details>
+2. **Add "confused" (from the 2019 <code>ideas.txt</code>):** 50% chance to hit a random target.
+   <details><summary>Hint</summary>New <code>EffectKind</code>, then in <code>act()</code> swap the target before resolving. Keep the number of dice rolls fixed.</details>
+3. **Show expected damage in the target picker.**
+   <details><summary>Hint</summary><code>battle.expected_hit(actor, target, ability)</code> is already there; add it to the target option text in <code>pick_target</code>.</details>
+4. **Make Hard look two plies ahead** and measure it against the one-ply version.
+   <details><summary>Hint</summary>Recursion in <code>lookahead</code> with a depth argument; cap the branching (top 4 greedy moves) or it explodes. Compare with <code>win_rate()</code> from <code>tests/test_ai.py</code>.</details>
+5. **Network play** (the 2019 "local server" wish).
+   <details><summary>Hint</summary>The engine is deterministic per seed: send only the seed and each <code>Action</code>, never the state. Both sides replay the same fight.</details>
+
+## How the demo is made
+
+The README GIF is a real game: [`scripts/record_demo.py`](../scripts/record_demo.py) drives the app with Textual's pilot, picks the player's moves with the greedy AI, types them as keypresses and saves an SVG per step. [`scripts/render_frames.mjs`](../scripts/render_frames.mjs) turns the SVGs into PNGs with Playwright, then ffmpeg joins them (`concat` demuxer for the per-frame durations, `palettegen`/`paletteuse` for the GIF).
 
 ## Go deeper
 
-- Python docs: [`random`](https://docs.python.org/3/library/random.html) (note `randint` vs `randrange` bounds)
-- Python docs: [Modules and packages, `-m`](https://docs.python.org/3/tutorial/modules.html)
-- Robert Nystrom, *Game Programming Patterns* (Game Loop, State, Command chapters)
-- Gamma et al., *Design Patterns* (Strategy and Command)
-- [ANSI escape codes](https://en.wikipedia.org/wiki/ANSI_escape_code) (SGR colour parameters)
+- Robert Nystrom, *Game Programming Patterns*: Game Loop, Command, State, Event Queue
+- Russell & Norvig, *Artificial Intelligence: A Modern Approach*: adversarial search, expectiminimax
+- Python docs: [`random`](https://docs.python.org/3/library/random.html) (`random()` is [0, 1), `randint` includes both ends) and [`dataclasses`](https://docs.python.org/3/library/dataclasses.html)
+- [Textual guide](https://textual.textualize.io/guide/): events and messages, CSS, testing
+- [Hypothesis docs](https://hypothesis.readthedocs.io/): property-based testing
