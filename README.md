@@ -1,5 +1,9 @@
 # NameToBeFound Battle Game
 
+## Learn from this project
+
+Teaches Python classes, a turn-based game loop, randomness and its off-by-ones, and why duplicated state breeds bugs: 15 flashcards in [docs/LEARNING.md](docs/LEARNING.md).
+
 ## Principle
 
 Text round per round battle game supporting one on one combats (User vs Random) for now. Supporting H²H, Magic Spells and Items use, dynamic health and mana bars, easy to create new spells/items.
@@ -39,9 +43,11 @@ To use the program, open your terminal, cd your way to the directory you want to
 
 ```git clone https://github.com/Guilyx/battletext.git``` 
 
-```cd battle_game``` 
+```cd battletext``` 
 
-```python3 main.py``` 
+```python3 -m battle_game.main``` 
+
+(Run it from the repo root: `main.py` imports the `battle_game` package, so `cd battle_game && python3 main.py` fails with `ModuleNotFoundError`.)
 
 ## What's next ?
 - Use of the DEFENSE attribute
