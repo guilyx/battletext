@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -30,7 +30,7 @@ Repository = "https://github.com/guilyx/battletext"
 Changelog = "https://github.com/guilyx/battletext/blob/master/CHANGELOG.md"
 
 [dependency-groups]
-dev = ["pytest>=9", "pytest-asyncio>=1.0", "hypothesis>=6.100", "mypy>=1.10", "ruff>=0.6"]
+dev = ["pytest>=9", "pytest-asyncio>=1.0", "hypothesis>=6.177.3", "mypy>=1.10", "ruff>=0.6"]
 
 [tool.hatch.version]
 path = "src/fray/__init__.py"
